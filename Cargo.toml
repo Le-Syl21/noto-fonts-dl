@@ -171,10 +171,10 @@ all-cjk = ["ja", "ko", "zh", "zh_tw"]
 
 [dependencies]
 # XZ in pure Rust (no liblzma): the runtime decoder only
-lzma-rust2 = { version = "0.24", default-features = false, features = ["std", "xz", "optimization"] }
+lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "xz", "optimization"] }
 
 [build-dependencies]
-lzma-rust2 = "0.24"
+lzma-rust2 = "0.26"
 ureq = "3"
 serde_json = "1"
 
