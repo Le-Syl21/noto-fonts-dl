@@ -31,11 +31,12 @@ jobs:
       # Volontairement sans --all-features : chaque feature de langue déclenche
       # le téléchargement d'un jeu de polices Google dans build.rs. Les activer
       # toutes ferait un CI long et dépendant d'un service tiers pour rien.
+      # `egui,zsye`: the egui setup and the color emoji proof (one 5 MB download).
       - name: clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --all-targets --features egui,zsye -- -D warnings
 
       - name: test
-        run: cargo test
+        run: cargo test --features egui,zsye
 
       # Un tag qui ne correspond pas à Cargo.toml produirait une release
       # silencieusement non publiée : cargo répond « already exists » et le run

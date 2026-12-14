@@ -16,6 +16,12 @@ fn main() {
     let out_dir = std::env::var("OUT_DIR").unwrap();
     let bundle_path = std::path::Path::new(&out_dir).join("fonts.bundle.xz");
 
+    // docs.rs builds offline: an empty bundle (no fonts) is enough for docs.
+    if std::env::var_os("DOCS_RS").is_some() {
+        std::fs::write(&bundle_path, []).unwrap();
+        return;
+    }
+
     // Parse fonts.json: feature_name -> font_filename
     let font_map: HashMap<String, String> =
         serde_json::from_str(FONTS_JSON).expect("Failed to parse fonts.json");
@@ -104,10 +110,15 @@ fn download_font(feature: &str, filename: &str) -> Vec<u8> {
 
     // Color Emoji — hosted in the noto-emoji repo, not noto-fonts. Pinned to
     // a release: the file moved from fonts/ to 2D/fonts/ on main, which broke
-    // every build that asked for it.
-    if filename.contains("Emoji") {
-        let url = "https://github.com/googlefonts/noto-emoji/raw/v2026-09-24-unicode18_0/2D/fonts/NotoColorEmoji.ttf";
-        return download_url(url);
+    // every build that asked for it. The COLRv1 build (vector color layers)
+    // rather than the CBDT one (PNG bitmaps): 5 MB against 10.7 MB, it
+    // compresses to 2.3 MB against 9.6 MB, and it scales to any size where
+    // the bitmaps are a single 109 px strike resampled.
+    if filename.starts_with("Noto-COLRv1") {
+        let url = format!(
+            "https://github.com/googlefonts/noto-emoji/raw/v2026-09-24-unicode18_0/2D/fonts/{filename}"
+        );
+        return download_url(&url);
     }
 
     // Noto Sans Symbols 2 has no variable build, so the slim-variable-ttf

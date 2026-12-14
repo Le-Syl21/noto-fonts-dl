@@ -22,7 +22,7 @@ Questions, bug reports, beta testing, or just want to chat? Join the Discord:
 
 ```toml
 [dependencies]
-noto-fonts-dl = { version = "0.1", features = ["ko", "ar", "hi"] }
+noto-fonts-dl = { version = "0.2", features = ["ko", "ar", "hi"] }
 ```
 
 ```rust
@@ -32,29 +32,70 @@ for (lang, data) in fonts {
 }
 ```
 
+The Latin base — `latn` (Noto Sans: Latin, Greek, Cyrillic, Vietnamese) and
+`latn_mono` (Noto Sans Mono) — is a default feature since 0.2.0. Use
+`default-features = false` to ship only the fonts you list.
+
 ## Integration with egui
 
-```rust
-use eframe::egui;
-use std::sync::Arc;
+Enable the `egui` feature (egui 0.38) and install the fonts in one line:
 
-// In your eframe App setup:
-let fonts_data = noto_fonts_dl::load_fonts();
-
-let mut fonts = egui::FontDefinitions::default();
-for (name, data) in fonts_data {
-    fonts.font_data.insert(
-        name.clone(),
-        Arc::new(egui::FontData::from_owned(data.clone())),
-    );
-    // Add as fallback after the default font
-    fonts.families
-        .entry(egui::FontFamily::Proportional)
-        .or_default()
-        .push(name.clone());
-}
-ctx.set_fonts(fonts);
+```toml
+[dependencies]
+noto-fonts-dl = { version = "0.2", features = ["egui", "ko", "ar", "hi", "zsym2", "zsye"] }
 ```
+
+```rust
+// In your eframe App setup:
+noto_fonts_dl::egui::install(&cc.egui_ctx);
+
+// Once at startup: log what the installed fonts cannot draw.
+if let Err(missing) = noto_fonts_dl::egui::check(&cc.egui_ctx, "Aé한ع😀") {
+    log::error!("no font for {missing:?}");
+}
+```
+
+Both the proportional and the monospace family get the same fallback chain,
+first face first:
+
+1. faces the app puts first (`FontSetup::primary`),
+2. the Latin base: Noto Sans (`latn`), with Noto Sans Mono (`latn_mono`) ahead
+   of it in the monospace family,
+3. the enabled script fonts (`ar`, `hi`, `ja`, …),
+4. the symbol fonts (`zsym`, `zsym2`),
+5. the color emoji (`zsye`),
+6. faces the app appends (`FontSetup::fallback`),
+7. egui's own fonts (Ubuntu-Light, Hack, `egui-icons`) **last**, and only if
+   egui's `default_fonts` feature is on. They are a fallback, never the main
+   face. Since egui 0.38, egui no longer turns `default_fonts` on by itself:
+   with `eframe` and `default-features = false`, an app without fonts of its
+   own shows no text at all. `install` gives it a Latin base either way.
+
+An app with fonts of its own (icons, a brand face) uses the builder:
+
+```rust
+noto_fonts_dl::egui::FontSetup::new()
+    .fallback("my-icons", egui::FontData::from_static(include_bytes!("icons.ttf")))
+    .install(ctx);
+// or `.build()` for the `egui::FontDefinitions`, to edit them further
+```
+
+`check` only counts the fonts installed in the context, not the system fonts
+eframe's `system_fonts` provider may find on your machine (and maybe not on
+your users'). Add a test so that a missing font fails CI rather than showing
+boxes ("tofu") on screen:
+
+```rust
+#[test]
+fn ui_text_has_fonts() {
+    let ctx = egui::Context::default();
+    noto_fonts_dl::egui::install(&ctx);
+    noto_fonts_dl::egui::check(&ctx, "Aé한ع😀⏻").unwrap();
+}
+```
+
+`noto_fonts_dl::egui::sample_text()` returns one character per enabled font,
+for `check(&ctx, &sample_text())`.
 
 ## Integration with other frameworks
 
@@ -115,11 +156,21 @@ The font data is standard TrueType/OpenType — it works with any library that a
 | `bo` | Tibetan | Noto Serif Tibetan |
 | `ur` | Urdu | Noto Nastaliq Urdu |
 
+### Latin base (default)
+
+| Feature | Covers | Font |
+|---------|--------|------|
+| `latn` | Latin, Greek, Cyrillic, Vietnamese | Noto Sans |
+| `latn_mono` | the same, monospace | Noto Sans Mono |
+
+`vi` (Vietnamese) is now an alias of `latn`: up to 0.1.12 it downloaded the
+same Noto Sans file under the name `vi`, which `load_fonts()` now calls `latn`.
+
 ### Symbols & Emoji
 
 | Feature | Description | Font |
 |---------|-------------|------|
-| `zsye` | Color Emoji | Noto Color Emoji |
+| `zsye` | Color Emoji | Noto Color Emoji (COLRv1) |
 | `zsym` | Symbols (monochrome) | Noto Sans Symbols |
 | `zsym2` | Symbols 2 (monochrome) | Noto Sans Symbols 2 |
 
@@ -137,31 +188,46 @@ The feature codes `zsye` and `zsym` come from [ISO 15924](https://en.wikipedia.o
 
 The crate supports 134 scripts total, including historical and rare writing systems (Cuneiform, Egyptian Hieroglyphs, Runic, Gothic, etc.). See `Cargo.toml` for the full list.
 
-## Color Emoji Limitations
+## Color Emoji
 
-The `zsye` feature downloads **Noto Color Emoji**, a CBDT/CBLC bitmap font (pre-rendered color images embedded at fixed sizes). Most Rust GUI text rasterizers — including egui's `epaint`/`ab_glyph` pipeline — only support **outline** fonts (vector glyphs defined by Bézier curves). They cannot render bitmap color tables, so color emoji will appear as blank squares or monochrome fallbacks.
+`zsye` downloads **Noto Color Emoji** in its **COLRv1** build: vector glyphs
+made of colored layers and gradients. Up to 0.1.12 it was the CBDT build
+(PNG bitmaps in the font). COLRv1 is half the size (5.0 MB against 10.7 MB),
+compresses far better (2.3 MB against 9.6 MB in the bundle), and stays sharp
+at any size, where CBDT is one 109 px bitmap strike scaled up or down.
 
-The `zsym` feature (Noto Sans Symbols) works correctly everywhere since it uses standard vector outlines. It covers arrows, math symbols, dingbats, zodiac signs, chess pieces, musical notation, braille, and other monochrome Unicode symbols.
+### egui
 
-`zsym2` (Noto Sans Symbols 2) is a **different set, not a newer version** — the two barely overlap, so pick by the glyphs you need rather than by the number. Symbols 2 carries Miscellaneous Symbols and Miscellaneous Technical: ballot boxes (`☐` `☑`), the power symbol (`⏻`), keyboard and clock glyphs, and a much wider dingbat range — 2655 codepoints against 840. Several of those are missing from the fonts a GUI toolkit bundles by default, which is usually why you end up needing it.
+egui 0.38 draws color glyphs (COLR, sbix, CBDT and EBDT, through `vello_cpu`)
+when epaint's `color_fonts` feature is on. egui does not re-export that
+feature: with `egui` and `zsye` both enabled, this crate turns it on for you,
+and Cargo unifies it with the epaint your egui uses. The crate's tests lay a
+label out with epaint and check that the emoji come out as color glyphs, in
+color pixels.
 
-### Why this happens
+egui takes each character from the first font of the chain that has it, and
+does not look at the emoji/text presentation selectors (U+FE0F, U+FE0E). So
+characters that are both a symbol and an emoji (❤ ☀ ✈ ⚠ ☑ …) come from
+Noto Sans Symbols 2 when `zsym2` is on: monochrome, in the text color. Use
+`FontSetup::new().emoji_first(true)` to have them in color instead.
 
-| Font | Format | egui | iced | cosmic-text |
-|------|--------|------|------|-------------|
-| Noto Color Emoji (`zsye`) | CBDT/CBLC bitmap | Not supported | Not supported | Not supported |
+### Other toolkits
+
+| Font | Format | egui 0.38 | iced | cosmic-text |
+|------|--------|-----------|------|-------------|
+| Noto Color Emoji (`zsye`) | COLRv1 | Color (`egui` feature) | Depends on its renderer | Depends on its renderer |
 | Noto Sans Symbols (`zsym`) | TrueType outlines | Works | Works | Works |
 | Noto Sans Symbols 2 (`zsym2`) | TrueType outlines | Works | Works | Works |
 
-The color emoji spec (CBDT/CBLC) stores pre-rendered PNG bitmaps at specific sizes. Rendering them requires extracting the bitmap from the font tables and blitting it as a texture — standard glyph rasterizers (ab_glyph, fontdue, rusttype, swash) skip these tables entirely.
+A rasterizer that reads only outlines (`ab_glyph`, `fontdue`, `rusttype`)
+draws nothing for a COLRv1 glyph: use `zsym`/`zsym2` for monochrome symbols
+there. `skrifa` (with a painter such as `vello_cpu`) and `swash` read COLR.
 
-### Alternatives for color emoji rendering
+### Symbols
 
-- **[emojis](https://crates.io/crates/emojis) + custom texture atlas**: Render emoji as images/sprites instead of font glyphs. Load Noto Color Emoji PNGs from [noto-emoji](https://github.com/googlefonts/noto-emoji/tree/main/png) and display them as `egui::Image` inline.
-- **[cosmic-text](https://crates.io/crates/cosmic-text) + [swash](https://crates.io/crates/swash)**: `swash` has experimental CBDT rasterization support — the most promising Rust-native path for color emoji rendering.
-- **Web-based renderers**: If targeting WebAssembly, the browser's native text renderer handles color emoji natively via `<canvas>` or DOM text.
-- **[resvg](https://crates.io/crates/resvg)**: For SVG-based emoji fonts (like Noto Emoji SVG), `resvg` can rasterize individual glyphs to images.
-- **System font fallback**: On desktop, the OS text stack (DirectWrite, CoreText, HarfBuzz+FreeType) supports color emoji natively. Frameworks that delegate to the system shaper (e.g., GTK/Qt bindings) will render them correctly.
+The `zsym` feature (Noto Sans Symbols) works everywhere since it uses standard vector outlines. It covers arrows, math symbols, dingbats, zodiac signs, chess pieces, musical notation, braille, and other monochrome Unicode symbols.
+
+`zsym2` (Noto Sans Symbols 2) is a **different set, not a newer version** — the two barely overlap, so pick by the glyphs you need rather than by the number. Symbols 2 carries Miscellaneous Symbols and Miscellaneous Technical: ballot boxes (`☐` `☑`), the power symbol (`⏻`), keyboard and clock glyphs, and a much wider dingbat range — 2655 codepoints against 840. Several of those are missing from the fonts a GUI toolkit bundles by default, which is usually why you end up needing it.
 
 ## How It Works
 
@@ -176,6 +242,10 @@ The color emoji spec (CBDT/CBLC) stores pre-rendered PNG bitmaps at specific siz
 
 | Features | Raw | Compressed | Binary overhead |
 |----------|-----|------------|----------------|
+| *(default)* `latn,latn_mono` | 945 KB | 332 KB | 332 KB |
+| `zsye` alone (COLRv1, 0.2) | 5.0 MB | 2.27 MB | 2.27 MB |
+| `zsye` alone (CBDT, ≤ 0.1.12) | 10.7 MB | ~9.6 MB | ~9.6 MB |
+| default + `zsye` | 6.0 MB | 2.60 MB | 2.60 MB |
 | `hi` | 220 KB | ~100 KB | ~100 KB |
 | `ar` | 200 KB | ~90 KB | ~90 KB |
 | `ko` | 4.6 MB | ~3 MB | ~3 MB |
@@ -209,6 +279,7 @@ not use 0.1.9.
 
 - Internet connection at build time (first build only — fonts are cached)
 - No runtime dependency beyond `lzma-rust2` (pure Rust) for decompression
+  (plus egui/epaint 0.38 with the optional `egui` feature)
 
 ## License
 

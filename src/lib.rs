@@ -6,7 +6,7 @@
 //! ## Usage
 //! ```toml
 //! [dependencies]
-//! noto-fonts-dl = { version = "0.1", features = ["ko", "hi"] }
+//! noto-fonts-dl = { version = "0.2", features = ["ko", "hi"] }
 //! ```
 //!
 //! ```no_run
@@ -16,9 +16,20 @@
 //! }
 //! ```
 //!
+//! The Latin base (`latn`: Noto Sans, `latn_mono`: Noto Sans Mono) is on by
+//! default; turn default features off to ship only the scripts you list.
+//!
+//! ## egui
+//! With the `egui` feature, [`egui::install`] sets up every egui font family
+//! with these fonts first and egui's own fonts as the last fallback, and
+//! [`egui::check`] tells which characters of your UI no font can draw.
+//!
 //! # Community & support
 //!
 //! Questions, bugs, beta testing — join the Discord: <https://discord.gg/T37DYHmt2j>
+
+#[cfg(feature = "egui")]
+pub mod egui;
 
 use lzma_rust2::XzReader;
 use std::io::Read;

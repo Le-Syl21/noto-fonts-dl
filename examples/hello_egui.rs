@@ -1,5 +1,7 @@
+//! Run with the fonts you want to see, e.g.
+//! `cargo run --example hello_egui --features egui,ko,hi,ar,bn,ja,zh,zsym,zsym2,zsye`
+
 use eframe::egui;
-use std::sync::Arc;
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
@@ -11,27 +13,19 @@ fn main() -> eframe::Result<()> {
         "noto-fonts-dl POC",
         options,
         Box::new(|cc| {
-            // Load fonts from our crate
-            let fonts_data = noto_fonts_dl::load_fonts();
-            println!("Loaded {} fonts:", fonts_data.len());
-            for (name, data) in fonts_data {
+            for (name, data) in noto_fonts_dl::load_fonts() {
                 println!("  {} — {} bytes", name, data.len());
             }
 
-            // Configure egui fonts
-            let mut fonts = egui::FontDefinitions::default();
-            for (name, data) in fonts_data {
-                fonts.font_data.insert(
-                    name.clone(),
-                    Arc::new(egui::FontData::from_owned(data.clone())),
-                );
-                fonts
-                    .families
-                    .entry(egui::FontFamily::Proportional)
-                    .or_default()
-                    .push(name.clone());
+            // Our fonts first, egui's last (eframe's `default_fonts` is on here).
+            noto_fonts_dl::egui::install(&cc.egui_ctx);
+
+            // Log what the enabled fonts cannot draw rather than show tofu.
+            if let Err(missing) =
+                noto_fonts_dl::egui::check(&cc.egui_ctx, &noto_fonts_dl::egui::sample_text())
+            {
+                eprintln!("no font for {missing:?}");
             }
-            cc.egui_ctx.set_fonts(fonts);
 
             Ok(Box::new(HelloApp))
         }),
@@ -53,7 +47,7 @@ impl eframe::App for HelloApp {
             ui.label("Japanese: こんにちは世界！");
             ui.label("Chinese: 你好世界！");
             ui.separator();
-            ui.heading("Emoji Test");
+            ui.heading("Emoji Test (zsye — color)");
             ui.label("Faces: 😀😂🥹😍🤩🥳😎🤔😴🫠");
             ui.label("Hands: 👋🤝👏🙌🤞✌️👍👎🫶🤙");
             ui.label("Animals: 🐶🐱🐻🦊🐼🐨🦁🐸🦋🐝");
