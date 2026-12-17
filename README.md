@@ -62,8 +62,9 @@ first face first:
 2. the Latin base: Noto Sans (`latn`), with Noto Sans Mono (`latn_mono`) ahead
    of it in the monospace family,
 3. the enabled script fonts (`ar`, `hi`, `ja`, …),
-4. the symbol fonts (`zsym`, `zsym2`),
-5. the color emoji (`zsye`),
+4. the color emoji (`zsye`),
+5. the symbol fonts (`zsym`, `zsym2`) — ahead of the emoji with
+   `FontSetup::emoji_first(false)`,
 6. faces the app appends (`FontSetup::fallback`),
 7. egui's own fonts (Ubuntu-Light, Hack, `egui-icons`) **last**, and only if
    egui's `default_fonts` feature is on. They are a fallback, never the main
@@ -208,8 +209,9 @@ color pixels.
 egui takes each character from the first font of the chain that has it, and
 does not look at the emoji/text presentation selectors (U+FE0F, U+FE0E). So
 characters that are both a symbol and an emoji (❤ ☀ ✈ ⚠ ☑ …) come from
-Noto Sans Symbols 2 when `zsym2` is on: monochrome, in the text color. Use
-`FontSetup::new().emoji_first(true)` to have them in color instead.
+the color emoji font, which comes before the symbol fonts. Use
+`FontSetup::new().emoji_first(false)` to take them from Noto Sans Symbols 2
+instead: monochrome, in the text color.
 
 ### Other toolkits
 

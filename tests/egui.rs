@@ -46,7 +46,7 @@ fn egui_default_fonts_come_last() {
 }
 
 #[test]
-fn chain_order_is_base_scripts_symbols_emoji_app_egui() {
+fn chain_order_is_base_scripts_emoji_symbols_app_egui() {
     let defs = noto::FontSetup::new()
         .primary("app-first", FontData::from_static(&[]))
         .fallback("app-icons", FontData::from_static(&[]))
@@ -58,9 +58,9 @@ fn chain_order_is_base_scripts_symbols_emoji_app_egui() {
     let mut ordered: Vec<&str> = Vec::new();
     ordered.extend(cfg!(feature = "latn").then_some(noto::LATIN));
     ordered.extend(cfg!(feature = "ko").then_some("ko"));
+    ordered.extend(cfg!(feature = "zsye").then_some(noto::EMOJI));
     ordered.extend(cfg!(feature = "zsym").then_some("zsym"));
     ordered.extend(cfg!(feature = "zsym2").then_some("zsym2"));
-    ordered.extend(cfg!(feature = "zsye").then_some(noto::EMOJI));
     ordered.push("app-icons");
     let egui_defaults = FontDefinitions::default();
     ordered.extend(
@@ -181,7 +181,7 @@ fn emoji_render_in_color() {
 
 #[test]
 #[cfg(all(feature = "zsye", feature = "zsym2"))]
-fn emoji_first_moves_emoji_ahead_of_symbols() {
+fn emoji_come_before_symbols_unless_asked_otherwise() {
     let lay_out_heart = |setup: noto::FontSetup| {
         let mut fonts = Fonts::new(TextOptions::default(), setup.build());
         let mut view = fonts.with_pixels_per_point(1.0);
@@ -192,7 +192,7 @@ fn emoji_first_moves_emoji_ahead_of_symbols() {
         );
         galley.rows[0].row.glyphs[0].is_color
     };
-    // Noto Sans Symbols 2 has U+2764 too, and comes first by default.
-    assert!(!lay_out_heart(noto::FontSetup::new()));
-    assert!(lay_out_heart(noto::FontSetup::new().emoji_first(true)));
+    // Noto Sans Symbols 2 has U+2764 too: the emoji win by default.
+    assert!(lay_out_heart(noto::FontSetup::new()));
+    assert!(!lay_out_heart(noto::FontSetup::new().emoji_first(false)));
 }

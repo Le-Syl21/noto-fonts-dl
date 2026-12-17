@@ -7,9 +7,9 @@
 //! 2. the Latin base: Noto Sans (`latn`) — and Noto Sans Mono (`latn_mono`)
 //!    ahead of it in the monospace family,
 //! 3. the enabled script fonts (`ar`, `hi`, `ja`, …), by feature name,
-//! 4. the symbol fonts (`zsym`, `zsym2`),
-//! 5. the color emoji (`zsye`) — ahead of the symbols with
-//!    [`FontSetup::emoji_first`],
+//! 4. the color emoji (`zsye`),
+//! 5. the symbol fonts (`zsym`, `zsym2`) — ahead of the emoji with
+//!    [`FontSetup::emoji_first`]`(false)`,
 //! 6. the faces an app appends ([`FontSetup::fallback`]),
 //! 7. egui's own fonts, last, if egui's `default_fonts` feature is on
 //!    (Ubuntu-Light, Hack and the `egui-icons` of `egui::special_emojis`).
@@ -52,11 +52,20 @@ pub const SYMBOLS: [&str; 2] = ["zsym", "zsym2"];
 ///     .fallback("my-icons", egui::FontData::from_static(icons))
 ///     .install(&ctx);
 /// ```
-#[derive(Default)]
 pub struct FontSetup {
     primary: Vec<(String, FontData)>,
     fallback: Vec<(String, FontData)>,
     emoji_first: bool,
+}
+
+impl Default for FontSetup {
+    fn default() -> Self {
+        Self {
+            primary: Vec::new(),
+            fallback: Vec::new(),
+            emoji_first: true,
+        }
+    }
 }
 
 impl FontSetup {
@@ -80,13 +89,13 @@ impl FontSetup {
         self
     }
 
-    /// Put the color emoji ahead of the symbol fonts.
+    /// Put the color emoji ahead of the symbol fonts (the default).
     ///
     /// egui takes a character from the first face that has it, whatever its
     /// emoji or text presentation (U+FE0F is not consulted). Noto Sans
     /// Symbols 2 has many characters that are also emoji (❤ ☀ ✈ ⚠ ☑ …): by
-    /// default they come out monochrome, in the text color, like the rest of
-    /// a symbol font. With this, they come out as color emoji instead.
+    /// default they come out as color emoji. Pass `false` to have them
+    /// monochrome, in the text color, like the rest of a symbol font.
     /// Only matters when `zsye` and `zsym`/`zsym2` are both enabled.
     pub fn emoji_first(mut self, yes: bool) -> Self {
         self.emoji_first = yes;
