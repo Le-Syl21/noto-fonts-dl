@@ -232,13 +232,14 @@ fn download_url(url: &str) -> Vec<u8> {
 }
 
 /// GET `url`, retrying a few times: one dropped connection on a CI runner
-/// should not fail the whole build.
+/// should not fail the whole build. GitHub also answers "429 Too Many
+/// Requests" to the shared addresses of its own runners, for up to a minute or
+/// so: hence the long waits at the end.
 fn fetch(url: &str) -> Result<Vec<u8>, String> {
     let mut last = String::new();
-    for attempt in 1u64..=3 {
-        if attempt > 1 {
-            std::thread::sleep(std::time::Duration::from_secs(2 * attempt));
-        }
+    for (attempt, wait) in [0u64, 4, 15, 45, 90].into_iter().enumerate() {
+        let attempt = attempt + 1;
+        std::thread::sleep(std::time::Duration::from_secs(wait));
         match fetch_once(url) {
             Ok(data) => return Ok(data),
             Err(e) => {
