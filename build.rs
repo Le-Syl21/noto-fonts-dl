@@ -234,21 +234,27 @@ fn download_url(url: &str) -> Vec<u8> {
 /// GET `url`, retrying a few times: one dropped connection on a CI runner
 /// should not fail the whole build. GitHub also answers "429 Too Many
 /// Requests" to the shared addresses of its own runners, for up to a minute or
-/// so: hence the long waits at the end.
+/// so: that, and a server in trouble, is worth a longer wait. A missing file
+/// is not worth any.
 fn fetch(url: &str) -> Result<Vec<u8>, String> {
-    let mut last = String::new();
-    for (attempt, wait) in [0u64, 4, 15, 45, 90].into_iter().enumerate() {
-        let attempt = attempt + 1;
-        std::thread::sleep(std::time::Duration::from_secs(wait));
-        match fetch_once(url) {
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
+        let (status, error) = match fetch_once(url) {
             Ok(data) => return Ok(data),
-            Err(e) => {
-                eprintln!("cargo:warning=  attempt {attempt} failed: {e}");
-                last = e;
-            }
+            Err(failure) => failure,
+        };
+        eprintln!("cargo:warning=  attempt {attempt} failed: {error}");
+        let waits: &[u64] = match status {
+            Some(429 | 500..) => &[4, 15, 45, 90],
+            Some(_) => &[],
+            None => &[4, 6],
+        };
+        match waits.get(attempt - 1) {
+            Some(wait) => std::thread::sleep(std::time::Duration::from_secs(*wait)),
+            None => return Err(error),
         }
     }
-    Err(last)
 }
 
 /// An HTTP client that gives up. ureq waits forever by default, and a
@@ -261,12 +267,16 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-fn fetch_once(url: &str) -> Result<Vec<u8>, String> {
+/// The error comes with the HTTP status, when there was an answer.
+fn fetch_once(url: &str) -> Result<Vec<u8>, (Option<u16>, String)> {
     eprintln!("cargo:warning=  GET {}", url);
-    let mut resp = agent()
-        .get(url)
-        .call()
-        .map_err(|e| format!("Failed to download {}: {}", url, e))?;
+    let mut resp = agent().get(url).call().map_err(|e| {
+        let status = match &e {
+            ureq::Error::StatusCode(code) => Some(*code),
+            _ => None,
+        };
+        (status, format!("Failed to download {url}: {e}"))
+    })?;
     let mut data = Vec::new();
     // ureq 3 caps a response body at 10 MB unless told otherwise. The CJK
     // fonts run past that, so lift the limit rather than truncate a font into
@@ -276,6 +286,6 @@ fn fetch_once(url: &str) -> Result<Vec<u8>, String> {
         .limit(64 * 1024 * 1024)
         .reader()
         .read_to_end(&mut data)
-        .map_err(|e| format!("Failed to read {}: {}", url, e))?;
+        .map_err(|e| (None, format!("Failed to read {url}: {e}")))?;
     Ok(data)
 }
